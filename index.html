@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Virtual Dissection Lab Bench</title>
+<meta name="description" content="Interactive dissection labs for high school biology and anatomy, with personal specimens, measurements, graphs and written questions.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Source+Sans+3:wght@400;600;700&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Cpath d='M16 6c7 5 8 12 0 20C8 18 9 11 16 6z' fill='%23fcd34d'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css"></head>
+<body data-lab="home">
+<div class="hero"><div class="wrap"><div class="eyebrow">Mr C's Science · High school biology and anatomy</div>
+<h1>Virtual Dissection Lab Bench</h1>
+<p>Dissect on any device, with no specimen, no tools and no smell. Students open a modeled specimen step by step, identify its structures, measure its organs and compare it with a class collection. Work saves in the browser and exports as a report to hand in.</p></div></div>
+<main class="wrap">
+<div class="panel" id="classBox" hidden></div>
+<h2>Dissections</h2>
+<div class="cards">
+<a class="card" href="lab01.html"><img class="card-img" src="covers/cover01.jpg" alt="" width="800" height="400" loading="lazy"><div class="card-body"><div class="tag">Lab 1 · Biology and Anatomy</div><h3>Frog Dissection</h3><p class="note">Open a leopard-type frog layer by layer, identify its organs, measure them and test a question on a class collection.</p></div></a>
+<a class="card" href="lab02.html"><img class="card-img" src="covers/cover02.jpg" alt="" width="800" height="400" loading="lazy"><div class="card-body"><div class="tag">Lab 2 · Biology and Anatomy</div><h3>Sheep Heart Dissection</h3><p class="note">Open a sheep heart, trace the blood through four chambers and measure the walls that do the work.</p></div></a>
+</div>
+<p class="note">Teachers: <a href="teacher.html">set up your class, unlock answer keys and connect your hand-in sheet</a>.</p>
+<footer>Specimens and data in these labs are modeled and drawn from typical anatomy. No animals were used. They do not replace every part of hands-on lab work.</footer>
+</main>
+<script src="access.js"></script>
+<script src="lab.js"></script>
+<script>
+(async () => {
+  const A = Bench.access; if (!A.ACCESS) return;
+  const cls = A.readClass(), box = document.getElementById("classBox");
+  if (location.hash.includes("c=")) history.replaceState(null, "", location.pathname);
+  let open = 0;
+  for (const a of document.querySelectorAll(".cards .card")) {
+    const nn = a.getAttribute("href").match(/lab(\d\d)/)[1], ck = A.savedKey(nn);
+    const ok = (ck && await A.keyIsValid(nn, ck)) || await A.classOpens(nn, cls);
+    if (ok) open++; else { a.classList.add("soon"); a.querySelector(".tag").insertAdjacentHTML("beforeend", ' · <span class="pill">locked</span>'); }
+  }
+  box.hidden = false;
+  box.innerHTML = cls && cls.n
+    ? `<b>Class: ${A.escH(cls.n)}</b> · ${open} lab${open === 1 ? "" : "s"} open on this device.` + (cls.u ? " When you finish a lab, use <i>Hand in to my teacher</i> at the bottom of the lab." : " Your teacher will tell you how to hand in your report.")
+    : open ? `${open} lab${open === 1 ? "" : "s"} unlocked on this device.` : "Students: open the class link from your teacher to unlock your labs. Teachers: use the Teacher page below.";
+})();
+</script></body></html>

@@ -1,0 +1,97 @@
+/**
+ * Virtual Dissection Lab Bench: class hand-in sheet (Mr C's Science)
+ *
+ * Paste this whole file into Extensions > Apps Script in your own Google Sheet,
+ * then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
+ * Student submissions arrive in this Sheet (one tab per lab) and a PDF copy of each
+ * student's full report is saved in your Google Drive. Nothing goes to Mr C's Science.
+ */
+const FOLDER_NAME = 'Virtual Dissection Lab Bench submissions';
+const FIXED = ['Submitted', 'Class', 'Student', 'Pre-lab quiz', 'Full report', 'Submission ID'];
+const MAX_CELL = 45000;
+
+function doPost(e) {
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(25000);
+  try {
+    const p = JSON.parse(e.postData.contents);
+    if (!p || !/^\d\d$/.test(String(p.lab)) || !p.id) return json_({ ok: false, error: 'bad payload' });
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const tab = 'Lab ' + p.lab;
+    const sh = ss.getSheetByName(tab) || ss.insertSheet(tab);
+    if (sh.getLastRow() === 0) {
+      sh.getRange(1, 1, 1, FIXED.length).setValues([FIXED]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1).setNote((p.title || tab) + '\nOne row per submission. Students may submit more than once.');
+    }
+    // Answer columns are matched by the question's key, so they stay put as new questions appear.
+    const props = PropertiesService.getDocumentProperties();
+    const kp = 'keys_' + p.lab;
+    const order = JSON.parse(props.getProperty(kp) || '[]');
+    (p.answers || []).forEach(function (a) {
+      if (order.indexOf(a.key) < 0) {
+        order.push(a.key);
+        const label = String(a.label || a.key);
+        sh.getRange(1, FIXED.length + order.length).setValue(label.length > 70 ? label.slice(0, 67) + '...' : label).setNote(label).setFontWeight('bold');
+      }
+    });
+    props.setProperty(kp, JSON.stringify(order));
+
+    const link = saveReport_(p);
+    const byKey = {};
+    (p.answers || []).forEach(function (a) { byKey[a.key] = String(a.value == null ? '' : a.value).slice(0, MAX_CELL); });
+    const quiz = p.quiz ? p.quiz.correct + ' / ' + p.quiz.total : '';
+    const row = [new Date(), String(p.cls || ''), String(p.student || '').slice(0, 200), quiz, link, String(p.id)]
+      .concat(order.map(function (k) { return byKey[k] || ''; }));
+    sh.appendRow(row);
+    sh.setRowHeight(sh.getLastRow(), 42);
+    CacheService.getScriptCache().put('sub_' + p.id, '1', 21600);
+    return json_({ ok: true });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// GET ?action=check&id=...&callback=fn  -> confirms a submission arrived (JSONP)
+// GET ?action=ping&callback=fn          -> used by the Teacher page "Test connection" button
+function doGet(e) {
+  const q = (e && e.parameter) || {};
+  let out = { ok: true, service: 'Virtual Dissection Lab Bench sheet' };
+  if (q.action === 'check') out = { ok: !!CacheService.getScriptCache().get('sub_' + q.id) };
+  if (q.action === 'ping') out = { ok: true, sheet: SpreadsheetApp.getActiveSpreadsheet().getName() };
+  const cb = String(q.callback || '');
+  if (/^[A-Za-z0-9_.]{1,64}$/.test(cb)) {
+    return ContentService.createTextOutput(cb + '(' + JSON.stringify(out) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return json_(out);
+}
+
+function saveReport_(p) {
+  if (!p.report) return '';
+  try {
+    const root = folder_(DriveApp.getRootFolder(), FOLDER_NAME);
+    const cls = folder_(root, String(p.cls || 'No class').slice(0, 80));
+    const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HHmm');
+    const base = 'Lab ' + p.lab + ' - ' + String(p.student || 'student').replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + ' - ' + stamp;
+    let file;
+    try {
+      file = cls.createFile(Utilities.newBlob(p.report, 'text/html', base + '.html').getAs('application/pdf').setName(base + '.pdf'));
+    } catch (pdfErr) {
+      file = cls.createFile(base + '.html', p.report, MimeType.HTML);
+    }
+    return file.getUrl();
+  } catch (err) {
+    return 'report not saved: ' + err;
+  }
+}
+
+function folder_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
